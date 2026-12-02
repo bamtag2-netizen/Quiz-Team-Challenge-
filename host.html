@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة التحكم والمضيف - تحدي المعرفة الشامل</title>
+    <style>
+        :root { --primary: #2c3e50; --success: #2ecc71; --danger: #e74c3c; --bg: #f5f6fa; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { max-width: 800px; width: 100%; background: white; padding: 30px; border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,0.1); text-align: center; }
+        h1 { color: var(--primary); margin-bottom: 10px; }
+        .room-pin { font-size: 32px; font-weight: bold; color: #2980b9; background: #e1f5fe; padding: 10px 20px; border-radius: 8px; display: inline-block; margin: 15px 0; border: 2px dashed #3498db; }
+        .timer-big { font-size: 48px; font-weight: bold; color: #e67e22; background: #fff3e0; width: 110px; height: 110px; line-height: 110px; border-radius: 50%; margin: 20px auto; border: 4px solid #ffb74d; }
+        .question-box { font-size: 26px; font-weight: bold; color: var(--primary); margin: 30px 0; padding: 20px; background: #f8f9fa; border-radius: 8px; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px; }
+        .option-display { padding: 20px; font-size: 20px; color: white; border-radius: 10px; text-align: right; font-weight: bold; }
+        .opt-0 { background-color: #e74c3c; } .opt-1 { background-color: #3498db; } .opt-2 { background-color: #f1c40f; color: #2c3e50; } .opt-3 { background-color: #2ecc71; }
+        .control-btn { background: var(--primary); color: white; border: none; padding: 15px 40px; font-size: 18px; border-radius: 8px; cursor: pointer; margin-top: 30px; font-weight: bold; }
+        .control-btn:hover { background: #34495e; }
+        .control-btn[disabled] { background: #bdc3c7; cursor: not-allowed; }
+        .hidden { display: none !important; }
+        .player-tag { display: inline-block; padding: 8px 15px; margin: 5px; border-radius: 20px; font-weight: bold; background: #dfe4ea; color: #2f3542; }
+        .leaderboard-list { text-align: right; max-width: 400px; margin: 20px auto; font-size: 20px; line-height: 2; }
+        .door-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 15px; }
+        .door-btn { display: block; width: 100%; padding: 16px 10px; border: 2px solid #ddd; border-radius: 10px; background: white; font-size: 15px; font-weight: bold; cursor: pointer; text-align: center; color: var(--primary); }
+        .door-btn:hover { background: #f0f0f0; border-color: var(--primary); }
+        .door-icon { display: block; font-size: 24px; margin-bottom: 6px; }
+        .door-count { display: block; font-size: 11px; color: #95a5a6; font-weight: normal; margin-top: 4px; }
+        .notice { background: #e1f5fe; padding: 12px; border-radius: 8px; border-right: 5px solid #0288d1; margin-bottom: 20px; font-size: 12px; text-align: right; }
+        .copyright { text-align: center; font-size: 12px; color: #95a5a6; margin-top: 25px; }
+        .selected-door { color: #7f8c8d; font-size: 14px; margin-top: -5px; margin-bottom: 15px; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <script src="quiz_data.js"></script>
+</head>
+<body>
+
+<div class="container">
+    <!-- شاشة اختيار الباب -->
+    <div id="door-screen">
+        <h1>تحدي المعرفة الشامل (كاهوت) 🎮</h1>
+        <div class="notice">
+            <strong>تنويه هام:</strong> جميع أسئلة هذه المسابقة مستنبطة ومقتبسة من كتاب <strong>"موسوعة المسابقات - عشرة آلاف سؤال وجواب"</strong> للمؤلف <strong>أحمد عبد العال الطهطاوي</strong>.
+        </div>
+        <h2 style="font-size:17px;">اختر باب المسابقة</h2>
+        <div class="door-grid" id="door-grid"></div>
+    </div>
+
+    <div id="lobby-screen" class="hidden">
+        <h1>تحدي المعرفة الشامل</h1>
+        <div class="selected-door" id="selected-door-label"></div>
+        <p style="font-size: 18px; color: #7f8c8d;">أطلب من المتسابقين إدخال الرمز التالي في هواتفهم:</p>
+        <div class="room-pin">رمز الغرفة: <span id="pin-number">2026</span></div>
+        <div style="margin-top: 20px;">
+            <h3>اللاعبون المنضمون حالياً (<span id="players-count">0</span>):</h3>
+            <div id="players-list"></div>
+        </div>
+        <button class="control-btn" onclick="startBroadcasting()">ابدأ عرض المسابقة 🚀</button>
+        <div class="copyright">جميع الحقوق محفوظة &copy; باسم أبو أنس 2026</div>
+    </div>
+
+    <div id="game-screen" class="hidden">
+        <div class="timer-big" id="countdown">20</div>
+        <div class="question-box" id="question-holder">جاري تحميل السؤال الأول...</div>
+        <div class="options-grid" id="options-holder"></div>
+        <button class="control-btn" id="next-btn" onclick="nextQuestion()">السؤال التالي ⬅️</button>
+    </div>
+
+    <div id="leaderboard-screen" class="hidden">
+        <h1>🏆 لوحة الصدارة النهائية 🏆</h1>
+        <div class="leaderboard-list" id="leaderboard-content"></div>
+        <button class="control-btn" onclick="resetGameServer()">إعادة تصفير اللعبة</button>
+        <div class="copyright">جميع الحقوق محفوظة &copy; باسم أبو أنس 2026</div>
+    </div>
+</div>
+
+<script>
+const firebaseConfig = {
+    apiKey: "AIzaSyDlp5NX_GbR1CPwUVerPaMhA05yK39FmEE",
+    authDomain: "tajweed-quiz-challenge.firebaseapp.com",
+    databaseURL: "https://tajweed-quiz-challenge-default-rtdb.firebaseio.com",
+    projectId: "tajweed-quiz-challenge",
+    storageBucket: "tajweed-quiz-challenge.appspot.com",
+    messagingSenderId: "311935442055",
+    appId: "1:311935442055:web:5163bd442ef57b8504a79c"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+const roomPIN = "2026";
+document.getElementById('pin-number').innerText = roomPIN;
+
+const DOOR_META = {
+    "القرآن الكريم": "📖",
+    "السيرة والصحابة": "🕌",
+    "قصص الأنبياء": "🌙",
+    "الفقه والعقيدة": "⚖️",
+    "التاريخ والحضارة": "🏛️",
+    "الجغرافيا والبلدان": "🌍",
+    "العلوم والمخترعون": "🔬",
+    "الأدب واللغة العربية": "📚",
+    "رياضة": "⚽",
+    "ثقافة عامة وألغاز": "🧩"
+};
+const QUESTIONS_PER_GAME = 20;
+
+let questionsBank = [];
+let selectedDoorName = "";
+let currentIndex = -1;
+let timeLeft = 20;
+let timer = null;
+let currentQuestionActive = false;
+
+function buildDoorGrid() {
+    const grid = document.getElementById('door-grid');
+    grid.innerHTML = '';
+    Object.keys(QUESTION_BANK).forEach(doorName => {
+        const count = QUESTION_BANK[doorName].length;
+        const icon = DOOR_META[doorName] || "❓";
+        const btn = document.createElement('button');
+        btn.className = 'door-btn';
+        btn.innerHTML = `<span class="door-icon">${icon}</span>${doorName}<span class="door-count">${count} سؤال متاح</span>`;
+        btn.onclick = () => chooseDoor(doorName);
+        grid.appendChild(btn);
+    });
+}
+
+function chooseDoor(doorName) {
+    selectedDoorName = doorName;
+    const pool = QUESTION_BANK[doorName] || [];
+    let shuffled = [...pool].sort(() => 0.5 - Math.random());
+    questionsBank = shuffled.slice(0, Math.min(QUESTIONS_PER_GAME, shuffled.length));
+
+    document.getElementById('door-screen').classList.add('hidden');
+    document.getElementById('lobby-screen').classList.remove('hidden');
+    document.getElementById('selected-door-label').innerText = `الباب المختار: ${doorName} (${questionsBank.length} سؤال)`;
+}
+
+db.ref(`rooms/${roomPIN}/players`).on('value', (snapshot) => {
+    const playersData = snapshot.val() || {};
+    const listHolder = document.getElementById('players-list');
+    listHolder.innerHTML = '';
+    let count = 0;
+    for (let id in playersData) {
+        count++;
+        const tag = document.createElement('span');
+        tag.className = 'player-tag';
+        tag.textContent = '👤 ' + playersData[id].name;
+        listHolder.appendChild(tag);
+    }
+    document.getElementById('players-count').innerText = count;
+});
+
+function startBroadcasting() {
+    document.getElementById('lobby-screen').classList.add('hidden');
+    document.getElementById('game-screen').classList.remove('hidden');
+    nextQuestion();
+}
+
+function nextQuestion() {
+    currentIndex++;
+    if (currentIndex >= questionsBank.length) {
+        showFinalLeaderboard();
+        return;
+    }
+
+    currentQuestionActive = true;
+    db.ref(`rooms/${roomPIN}/status`).set({ currentIndex: currentIndex, state: "active" });
+
+    const currentQ = questionsBank[currentIndex];
+    document.getElementById('question-holder').innerText = `السؤال ${currentIndex + 1}: ${currentQ.q}`;
+
+    const holder = document.getElementById('options-holder');
+    holder.innerHTML = '';
+    currentQ.options.forEach((opt, idx) => {
+        holder.innerHTML += `<div class="option-display opt-${idx}">${opt}</div>`;
+    });
+
+    timeLeft = 20;
+    document.getElementById('countdown').innerText = timeLeft;
+    clearInterval(timer);
+
+    timer = setInterval(() => {
+        timeLeft--;
+        document.getElementById('countdown').innerText = timeLeft;
+        if (timeLeft <= 0) {
+            clearInterval(timer);
+            currentQuestionActive = false;
+            db.ref(`rooms/${roomPIN}/status`).set({ currentIndex: currentIndex, state: "frozen" });
+            document.getElementById('question-holder').innerText += " (انتهى وقت الإجابة 🛑)";
+        }
+    }, 1000);
+}
+
+db.ref(`rooms/${roomPIN}/answers`).on('child_added', (snapshot) => {
+    if (!currentQuestionActive) return;
+    const ans = snapshot.val();
+
+    if (ans.qIdx === currentIndex) {
+        const correctAns = questionsBank[currentIndex].correct;
+        if (ans.chosen === correctAns) {
+            const speedBonus = Math.round((timeLeft / 20) * 500);
+            const scoreGained = 500 + speedBonus;
+
+            db.ref(`rooms/${roomPIN}/players/${ans.pId}/score`).transaction((currentScore) => {
+                return (currentScore || 0) + scoreGained;
+            });
+        }
+    }
+});
+
+function showFinalLeaderboard() {
+    document.getElementById('game-screen').classList.add('hidden');
+    document.getElementById('leaderboard-screen').classList.remove('hidden');
+    db.ref(`rooms/${roomPIN}/status`).set({ state: "ended" });
+
+    db.ref(`rooms/${roomPIN}/players`).once('value', (snapshot) => {
+        const players = snapshot.val() || {};
+        let sorted = [];
+        for (let id in players) { sorted.push(players[id]); }
+        sorted.sort((a,b) => b.score - a.score);
+
+        const board = document.getElementById('leaderboard-content');
+        board.innerHTML = '';
+        sorted.forEach((p, idx) => {
+            const row = document.createElement('div');
+            const rank = document.createElement('strong');
+            rank.textContent = `المركز ${idx+1}:`;
+            row.appendChild(rank);
+            row.appendChild(document.createTextNode(` ${p.name} ➡️ ✨ ${p.score || 0} نقطة`));
+            board.appendChild(row);
+        });
+    });
+}
+
+function resetGameServer() {
+    db.ref(`rooms/${roomPIN}`).remove();
+    location.reload();
+}
+
+buildDoorGrid();
+</script>
+</body>
+</html>
